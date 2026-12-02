@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -153,13 +155,64 @@ func sprint(n int) string { return strings.Repeat("i", n+1) }
 
 func toJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
 
-func TestAddWithoutSchemeFallsBackToHTTP(t *testing.T) {
-	f := newFake(t) // plain HTTP: the https attempt fails first
-	h, _ := testHandler(t)
+func TestAddWithoutSchemeNeedsConfirmForHTTP(t *testing.T) {
+	f := newFake(t) // plain HTTP only: the https attempt is a connection error
+	h, s := testHandler(t)
 	host := strings.TrimPrefix(f.url(), "http://")
-	res, err := act(t, h, "add", map[string]any{"url": host, "token": goodToken})
+	in := map[string]any{"url": host, "username": goodUser, "password": goodPass}
+	if _, err := act(t, h, "add", in); codeOf(err) != "http_only" {
+		t.Fatalf("without confirmation: %v", err)
+	}
+	// Not a single credential-bearing request reached the server, nothing stored.
+	if f.hits["/api/token/"] != 0 || f.hits["/api/statistics/"] != 0 || len(h.instances) != 0 {
+		t.Errorf("credentials used before the confirmation: %v", f.hits)
+	}
+	if _, err := os.Stat(store{h.dataDir}.path()); err == nil {
+		t.Error("store written")
+	}
+	in["allow_http"] = true
+	res, err := act(t, h, "add", in)
 	if err != nil || res["url"] != f.url() {
 		t.Errorf("res = %v, err = %v", res, err)
+	}
+	if strings.Contains(s.allText(), goodPass) {
+		t.Error("password logged")
+	}
+}
+
+func TestAddWithoutSchemeNothingAnswers(t *testing.T) {
+	h, _ := testHandler(t)
+	if _, err := act(t, h, "add", map[string]any{"url": "127.0.0.1:1", "token": "t"}); codeOf(err) != "unreachable" {
+		t.Errorf("%v", err)
+	}
+	if _, err := act(t, h, "add", map[string]any{"url": "127.0.0.1:1", "token": "t", "allow_http": true}); codeOf(err) != "unreachable" {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestAddHTTPSErrorNeverFallsBack(t *testing.T) {
+	// A server whose certificate is not trusted: no http fallback, even with the flag.
+	var plainHits int
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { plainHits++ }))
+	defer srv.Close()
+	h, _ := testHandler(t)
+	host := strings.TrimPrefix(srv.URL, "https://")
+	for _, allow := range []bool{false, true} {
+		_, err := act(t, h, "add", map[string]any{"url": host, "token": "secret-t", "allow_http": allow})
+		if codeOf(err) != "tls" {
+			t.Errorf("allow_http=%v: %v, want tls", allow, err)
+		}
+	}
+	if plainHits != 0 {
+		t.Errorf("%d requests reached the server", plainHits)
+	}
+}
+
+func TestAddExplicitHTTPAllowed(t *testing.T) {
+	f := newFake(t)
+	h, _ := testHandler(t)
+	if _, err := act(t, h, "add", map[string]any{"url": f.url(), "token": goodToken}); err != nil {
+		t.Errorf("explicit http:// must work: %v", err)
 	}
 }
 

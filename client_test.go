@@ -110,29 +110,87 @@ func TestClientTLSNotTrusted(t *testing.T) {
 
 func TestClientRedirects(t *testing.T) {
 	var gotAuth string
+	var targetHits int
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits++
 		gotAuth = r.Header.Get("Authorization")
 		_, _ = w.Write([]byte(statsJSON))
 	}))
 	defer target.Close()
-	// Same host (different port counts as the same hostname): followed, token kept.
+	ctx := context.Background()
+	// Same origin: followed, token kept.
 	same := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusFound)
+		if r.URL.Query().Get("r") == "" {
+			http.Redirect(w, r, r.URL.Path+"?r=1", http.StatusFound)
+			return
+		}
+		gotAuth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(statsJSON))
 	}))
 	defer same.Close()
 	b, _ := normalizeBases(same.URL)
-	if _, _, err := newAPIClient(b[0], "tok").statistics(context.Background()); err != nil || gotAuth != "Token tok" {
-		t.Errorf("same-host redirect: %v auth=%q", err, gotAuth)
+	if _, _, err := newAPIClient(b[0], "tok").statistics(ctx); err != nil || gotAuth != "Token tok" {
+		t.Errorf("same-origin redirect: %v auth=%q", err, gotAuth)
 	}
-	// Another host: refused, the token is never sent there.
 	gotAuth = ""
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// Same host, other port: refused, the token never goes there.
+	port := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusFound)
+	}))
+	defer port.Close()
+	b, _ = normalizeBases(port.URL)
+	if _, _, err := newAPIClient(b[0], "tok").statistics(ctx); errCode(err) != codeRedirect || gotAuth != "" || targetHits != 0 {
+		t.Errorf("other-port redirect: %v auth=%q hits=%d", err, gotAuth, targetHits)
+	}
+	// Other host name.
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, strings.Replace(target.URL, "127.0.0.1", "localhost", 1), http.StatusFound)
 	}))
-	defer other.Close()
-	b, _ = normalizeBases(other.URL)
-	if _, _, err := newAPIClient(b[0], "tok").statistics(context.Background()); errCode(err) != codeRedirect || gotAuth != "" {
-		t.Errorf("cross-host redirect: %v auth=%q", err, gotAuth)
+	defer host.Close()
+	b, _ = normalizeBases(host.URL)
+	if _, _, err := newAPIClient(b[0], "tok").statistics(ctx); errCode(err) != codeRedirect || targetHits != 0 {
+		t.Errorf("cross-host redirect: %v", err)
+	}
+	// Other scheme: https -> http is refused.
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusFound)
+	}))
+	defer tlsSrv.Close()
+	b, _ = normalizeBases(tlsSrv.URL)
+	cl := newAPIClient(b[0], "tok")
+	cl.hc.Transport = tlsSrv.Client().Transport
+	if _, _, err := cl.statistics(ctx); errCode(err) != codeRedirect || targetHits != 0 {
+		t.Errorf("https->http redirect: %v hits=%d", err, targetHits)
+	}
+	// And http -> https on the same host name but another port/scheme.
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, tlsSrv.URL+r.URL.Path, http.StatusFound)
+	}))
+	defer plain.Close()
+	b, _ = normalizeBases(plain.URL)
+	cl = newAPIClient(b[0], "tok")
+	cl.hc.Transport = tlsSrv.Client().Transport
+	if _, _, err := cl.statistics(ctx); errCode(err) != codeRedirect {
+		t.Errorf("http->https redirect: %v", err)
+	}
+}
+
+func TestProbeSendsNoCredentials(t *testing.T) {
+	var auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	b, _ := normalizeBases(srv.URL)
+	cl := newAPIClient(b[0], "secret")
+	err := cl.probe(context.Background())
+	if auth != "" || !reached(err) {
+		t.Errorf("auth=%q err=%v", auth, err)
+	}
+	srv.Close()
+	if err := cl.probe(context.Background()); reached(err) {
+		t.Error("closed server counted as reached")
 	}
 }
 

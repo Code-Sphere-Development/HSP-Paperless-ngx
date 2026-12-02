@@ -54,7 +54,7 @@ func TestManifest(t *testing.T) {
 			got[strings.TrimSpace(k)] = strings.TrimSpace(v)
 		}
 	}
-	want := map[string]string{"id": "paperless", "name": "{de: Paperless-ngx, en: Paperless-ngx}", "version": "0.1.0", "protocol": "1",
+	want := map[string]string{"id": "paperless", "name": "{de: Paperless-ngx, en: Paperless-ngx}", "version": "0.1.1", "protocol": "1",
 		"executable": "plugin-paperless", "config_schema": "schema.json", "translations": "i18n"}
 	for k, v := range want {
 		if got[k] != v {
@@ -142,7 +142,7 @@ var keyRe = regexp.MustCompile(`'(paperless\.(?:ui|add|val|err)\.[a-z_.]+)'`)
 // Every error code the plugin can return, and every failure code shown for a
 // server, has a plain-language text.
 func TestErrorCodesHaveTexts(t *testing.T) {
-	codes := []string{"invalid_url", "invalid_name", "invalid_args", "missing_credentials", codeUnreachable, codeTLS, codeAuthFailed, codeForbidden,
+	codes := []string{"http_only", "invalid_url", "invalid_name", "invalid_args", "missing_credentials", codeUnreachable, codeTLS, codeAuthFailed, codeForbidden,
 		codeNotFound, codeNotPaperless, codeServer, codeTooLarge, codeRedirect, "duplicate", "too_many", "storage_failed", "unknown_action"}
 	for lang, tx := range readTexts(t) {
 		for _, c := range codes {

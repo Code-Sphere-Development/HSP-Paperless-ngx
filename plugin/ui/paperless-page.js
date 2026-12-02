@@ -223,6 +223,8 @@ class PaperlessPage extends HTMLElement {
 
 if (!customElements.get('paperless-page')) customElements.define('paperless-page', PaperlessPage);
 
+const isHttp = (u) => /^\s*http:\/\//i.test(u);
+
 const emptyValues = () => ({ url: '', auth: 'token', token: '', username: '', password: '', name: '' });
 
 /**
@@ -236,6 +238,8 @@ class PaperlessAddPage extends HTMLElement {
   busy = false;
   message = null;
   detailsOpen = false;
+  httpOffer = false; // https is unreachable, plain http waits for the user's confirmation
+  allowHttp = false;
 
   async connectedCallback() {
     this.attachShadow({ mode: 'open' });
@@ -253,6 +257,11 @@ class PaperlessAddPage extends HTMLElement {
     if (err) kids.push(el('span', { className: 'error', role: 'alert', textContent: err }));
     input.addEventListener('input', () => {
       this.values[name] = input.value;
+      if (name === 'url') {
+        this.httpOffer = false;
+        this.allowHttp = false;
+        if (this.warn) this.warn.hidden = !isHttp(input.value);
+      }
       // Live: update this field's message without rebuilding (keeps the focus).
       const msg = validate(this.values)[name];
       this.shown[name] = msg;
@@ -294,8 +303,10 @@ class PaperlessAddPage extends HTMLElement {
     details.addEventListener('toggle', () => { this.detailsOpen = details.open; });
     const submit = button(tr(this.busy ? 'paperless.add.busy' : 'paperless.add.submit'), () => this.submit(), 'primary');
     submit.disabled = this.busy;
-    this.shadowRoot.replaceChildren(el('style', { textContent: style }), ...messageNodes(this.message),
-      el('p', { className: 'meta', textContent: tr('paperless.add.intro') }),
+    this.warn = el('p', { className: 'notice', role: 'status', textContent: tr('paperless.add.http_warning'), hidden: !isHttp(this.values.url) });
+    const offer = this.httpOffer ? [el('p', { className: 'row' }, button(tr('paperless.add.http_confirm'), () => { this.allowHttp = true; this.submit(); }, 'danger'))] : [];
+    this.shadowRoot.replaceChildren(el('style', { textContent: style }), ...messageNodes(this.message), ...offer,
+      el('p', { className: 'meta', textContent: tr('paperless.add.intro') }), this.warn,
       this.field('url', 'paperless.add.url', { placeholder: 'http://192.168.1.10:8000', inputMode: 'url' }),
       this.authSelect(), ...auth, details, el('div', { className: 'row' }, submit));
   }
@@ -314,6 +325,7 @@ class PaperlessAddPage extends HTMLElement {
     this.render();
     const v = this.values;
     const payload = { url: v.url.trim(), name: v.name.trim() };
+    if (this.allowHttp) payload.allow_http = true;
     if (v.auth === 'token') payload.token = v.token.trim();
     else { payload.username = v.username.trim(); payload.password = v.password; }
     try {
@@ -323,8 +335,11 @@ class PaperlessAddPage extends HTMLElement {
       this.shown = {};
     } catch (e) {
       this.message = { kind: 'error', text: errorText(e) };
-      this.values.password = ''; // never keep a password around after a failed try
+      this.httpOffer = errorCode(e) === 'http_only';
+      // Nothing was sent yet on http_only; after any other failed try never keep the password around.
+      if (!this.httpOffer) this.values.password = '';
     }
+    this.allowHttp = false;
     this.busy = false;
     this.render();
   }

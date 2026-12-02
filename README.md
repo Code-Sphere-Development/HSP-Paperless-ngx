@@ -13,7 +13,9 @@ und zeigt Dokumentenzahlen, Posteingang, Hintergrundaufgaben, Speicher, Zustand 
 Über **„Gerät hinzufügen“ → Paperless-ngx-Server hinzufügen**:
 
 1. **Adresse** eintragen, z. B. `http://192.168.1.10:8000` oder `https://paperless.example.org` (auch mit Unterpfad). Ohne `http://`/`https://`
-   probiert das Plugin zuerst https, dann http.
+   prüft das Plugin zuerst https (ohne Zugangsdaten zu senden). Ist https nicht erreichbar, aber http antwortet, erscheint „Nur unverschlüsselt
+   erreichbar (http)“; erst nach ausdrücklicher Bestätigung werden Zugangsdaten über http gesendet. Bei einem Zertifikatsfehler gibt es nie einen Rückfall auf http.
+   Eine ausdrücklich getippte `http://`-Adresse ist erlaubt und zeigt eine Warnung (Klartext).
 2. **Anmeldung** wählen:
    - **API-Token** (in Paperless unter „Mein Profil“) – empfohlen, oder
    - **Benutzername und Passwort**: Das Plugin tauscht sie einmalig über `/api/token/` gegen einen Token. **Das Passwort wird nicht gespeichert,
@@ -55,7 +57,7 @@ Plugins ist nur lesend.
 ## Grenzen
 
 - Selbst signierte HTTPS-Zertifikate werden abgelehnt (TLS-Prüfung bleibt an); im lokalen Netz `http://` oder ein vertrauenswürdiges Zertifikat verwenden.
-- Weiterleitungen werden nur auf demselben Host und nie von https auf http befolgt, damit der Token nirgendwohin gelangt.
+- Weiterleitungen werden nur befolgt, wenn Schema, Host und Port gleich bleiben, damit der Token nirgendwohin gelangt.
 - Antworten sind auf 8 MiB, Anfragen auf 15 Sekunden begrenzt.
 - Die Adresse wird vom Administrator vorgegeben und vom Plugin direkt kontaktiert (auch private Adressen) – die Aktionen sind deshalb nur für Administratoren.
 - Nicht abgedeckt: Paperless-Instanzen mit erzwungener Zwei-Faktor-Anmeldung über Benutzername/Passwort – dann einen API-Token verwenden.

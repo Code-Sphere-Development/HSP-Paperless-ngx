@@ -95,6 +95,9 @@ type addRequest struct {
 	Token    string `json:"token"`
 	Username string `json:"username"`
 	Password string `json:"password"`
+	// AllowHTTP is the user's explicit confirmation to use plain http after
+	// https turned out to be unreachable (only for URLs typed without scheme).
+	AllowHTTP bool `json:"allow_http"`
 }
 
 func validName(s string) error {
@@ -124,6 +127,29 @@ func rank(code string) int {
 // connect tries the candidate base URLs in order and returns the first that
 // accepts the credentials and answers like Paperless-ngx, with the token.
 func (h *handler) connect(ctx context.Context, bases []string, r addRequest) (base, token string, err error) {
+	if len(bases) > 1 {
+		// No scheme typed: decide the scheme with credential-free probes first.
+		cl, e := h.clientFor(bases[0], "")
+		if e != nil {
+			return "", "", e
+		}
+		pe := cl.probe(ctx)
+		switch {
+		case reached(pe):
+			bases = bases[:1]
+		case errCode(pe) != codeUnreachable:
+			return "", "", pe // certificate or redirect problem: never fall back
+		case !r.AllowHTTP:
+			// https is not reachable. Offer http only if something answers there.
+			hc, e := h.clientFor(bases[1], "")
+			if e == nil && reached(hc.probe(ctx)) {
+				return "", "", &apiError{"http_only"}
+			}
+			return "", "", pe
+		default:
+			bases = bases[1:]
+		}
+	}
 	var worst error
 	for _, b := range bases {
 		cl, e := h.clientFor(b, strings.TrimSpace(r.Token))

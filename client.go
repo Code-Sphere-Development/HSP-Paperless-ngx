@@ -107,9 +107,9 @@ func newAPIClient(base *url.URL, token string) *apiClient {
 	hc := &http.Client{
 		Timeout: requestTimeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			// Credentials only ever go to the same host, never to https -> http.
-			if len(via) >= 5 || req.URL.Hostname() != via[0].URL.Hostname() ||
-				(via[0].URL.Scheme == "https" && req.URL.Scheme != "https") {
+			// Credentials only ever go to the same origin: scheme, host and port
+			// must equal those of the first request.
+			if len(via) >= 5 || req.URL.Scheme != via[0].URL.Scheme || req.URL.Host != via[0].URL.Host {
 				return &apiError{codeRedirect}
 			}
 			return nil
@@ -202,6 +202,27 @@ func classify(err error) error {
 		return &apiError{codeUnreachable}
 	}
 	return &apiError{codeUnreachable}
+}
+
+// reached says whether err means that a server answered at all (any HTTP
+// response), as opposed to a transport, certificate or redirect failure.
+func reached(err error) bool {
+	if err == nil {
+		return true
+	}
+	switch errCode(err) {
+	case codeUnreachable, codeTLS, codeRedirect, codeTooLarge:
+		return false
+	}
+	return true
+}
+
+// probe contacts the server WITHOUT any credentials, only to learn whether
+// and how it can be reached.
+func (c *apiClient) probe(ctx context.Context) error {
+	cl := &apiClient{base: c.base, hc: c.hc}
+	_, err := cl.do(ctx, http.MethodGet, "/api/", nil, nil, nil)
+	return err
 }
 
 // login exchanges user name and password for an API token. The password is
