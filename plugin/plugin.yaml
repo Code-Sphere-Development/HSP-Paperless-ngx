@@ -1,0 +1,30 @@
+id: paperless
+name: {de: Paperless-ngx, en: Paperless-ngx}
+version: 0.1.0
+protocol: 1
+executable: plugin-paperless   # built by `make build` (go build .)
+config_schema: schema.json
+translations: i18n
+ui:
+  pages:   # admin-only; the core serves the script only to users who may see the page
+    - id: paperless
+      title: {de: Paperless-ngx, en: Paperless-ngx}
+      icon: "mdi:file-document-outline"
+      element: paperless-page
+      script: ui/paperless-page.js
+      min: admin
+    - id: add   # opened inside the "Gerät hinzufügen" dialog, not listed next to the overview
+      title: {de: Paperless-ngx-Server hinzufügen, en: Add a Paperless-ngx server}
+      icon: "mdi:file-document-outline"
+      element: paperless-add-page
+      script: ui/paperless-page.js
+      min: admin
+  add_device:   # the entry in the central "Gerät hinzufügen" dialog
+    page: add
+    title: {de: Paperless-ngx-Server hinzufügen, en: Add a Paperless-ngx server}
+    description: {de: Dokumentenzahlen, Posteingang, Aufgaben, Speicher und neue Dokumente eines Paperless-ngx-Servers – Anmeldung mit API-Token oder Benutzername und Passwort, en: Document counts, inbox, tasks, storage and new documents of a Paperless-ngx server – sign in with an API token or user name and password}
+    icon: "mdi:file-document-outline"
+  actions:   # all admin-only: they list, add and remove servers (add contacts the given URL)
+    - {id: list, min: admin}
+    - {id: add, min: admin}   # the password is used for this call only
+    - {id: remove, min: admin}
