@@ -1,0 +1,6 @@
+/plugin/plugin-paperless
+/dist/
+/go.work
+/go.work.sum
+/HSP-Paperless-ngx
+/plugin-paperless
