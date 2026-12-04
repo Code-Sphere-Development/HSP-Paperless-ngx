@@ -82,3 +82,7 @@ make package SMARTHOME=/pfad/zu/bin/smarthome
 ```
 
 Das SDK kommt über `go.work` aus einem lokalen HomeSphere-Checkout (`replace`, siehe `go.work`). Keine weiteren Abhängigkeiten als das SDK.
+
+## Logo
+
+Das Logo (`plugin/ui/logo.svg`) stammt von [Simple Icons](https://simpleicons.org) (CC0). Die Marke gehört ihrem jeweiligen Inhaber; die Nutzung des Logos bedeutet keine Verbindung zum Inhaber.
