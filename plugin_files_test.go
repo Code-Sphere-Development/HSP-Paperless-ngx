@@ -54,7 +54,7 @@ func TestManifest(t *testing.T) {
 			got[strings.TrimSpace(k)] = strings.TrimSpace(v)
 		}
 	}
-	want := map[string]string{"id": "paperless", "name": "{de: Paperless-ngx, en: Paperless-ngx}", "version": "0.1.1", "protocol": "1",
+	want := map[string]string{"id": "paperless", "name": "{de: Paperless-ngx, en: Paperless-ngx}", "version": "0.1.2", "protocol": "1",
 		"executable": "plugin-paperless", "config_schema": "schema.json", "translations": "i18n"}
 	for k, v := range want {
 		if got[k] != v {
